@@ -20,6 +20,8 @@ import MarketPage from "@/features/market/pages/MarketPage"
 import IntegrationsPage from "@/features/integrations/pages/IntegrationsPage"
 import BillingPage from "@/features/billing/pages/BillingPage"
 import PlansPage from "@/features/billing/pages/PlansPage"
+import BillingSuccessPage from "@/features/billing/pages/BillingSuccessPage"
+import BillingCancelPage from "@/features/billing/pages/BillingCancelPage"
 import SettingsPage from "@/features/settings/pages/SettingsPage"
 import InvitationsPage from "@/features/invitations/pages/InvitationsPage"
 
@@ -94,7 +96,11 @@ export const router = createBrowserRouter([
       },
       {
         path: "billing",
-        element: <BillingPage />,
+        children: [
+          { index: true, element: <BillingPage /> },
+          { path: "success", element: <BillingSuccessPage /> },
+          { path: "cancel", element: <BillingCancelPage /> },
+        ]
       },
       {
         path: "plans",

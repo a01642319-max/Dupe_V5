@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Search, MapPin, Building2, Filter, Share2, MessageSquare, Loader2 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/Card';
 import { ref, onValue } from 'firebase/database';
@@ -7,6 +8,7 @@ import { useAuthStore } from '@/store/authStore';
 
 export default function MarketPage() {
   const { user } = useAuthStore();
+  const navigate = useNavigate();
   const [properties, setProperties] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -101,11 +103,11 @@ export default function MarketPage() {
         ) : filtered.length === 0 ? (
            <div className="col-span-full py-20 text-center text-muted-foreground">No se encontraron propiedades compartidas en la bolsa por el momento.</div>
         ) : filtered.map(item => (
-          <Card key={item.id} className="overflow-hidden hover:border-primary/50 transition-colors cursor-pointer group">
+          <Card key={item.id} onClick={() => navigate(`/properties/${item.id}`)} className="overflow-hidden hover:border-primary/50 transition-colors cursor-pointer group">
             <CardContent className="p-0 flex flex-col h-full">
                <div className="h-48 bg-muted relative overflow-hidden flex items-center justify-center">
                   {item.images?.[0] ? (
-                     <img src={item.images[0]} className="w-full h-full object-cover" />
+                     <img src={item.images[0].url || item.images[0]} className="w-full h-full object-cover" />
                   ) : (
                      <Building2 size={40} className="text-muted-foreground/30" />
                   )}

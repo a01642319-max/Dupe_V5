@@ -2,15 +2,18 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, MapPin, Share2, Heart, Bed, Bath, Maximize, Phone, Mail, FileText, CheckCircle2, Grid, Loader2, User } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/Card';
-import { ref, onValue, get } from 'firebase/database';
+import { ref, onValue, get, set, remove } from 'firebase/database';
 import { rtDb as db } from '@/lib/firebase';
+import { useAuthStore } from '@/store/authStore';
 
 export default function PropertyDetailPage() {
   const navigate = useNavigate();
   const { id } = useParams();
+  const { user } = useAuthStore();
   const [property, setProperty] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [isFavorite, setIsFavorite] = useState(false);
+  const [savingFavorite, setSavingFavorite] = useState(false);
   const [owner, setOwner] = useState<any>(null);
   const [zoneStats, setZoneStats] = useState<{ count: number, avgM2: number } | null>(null);
 
@@ -54,6 +57,35 @@ export default function PropertyDetailPage() {
     return () => unsub();
   }, [id]);
 
+  // Verify favorites
+  useEffect(() => {
+    if (!id || !user?.uid) return;
+    const favRef = ref(db, `users/${user.uid}/favorites/${id}`);
+    const unsubFav = onValue(favRef, snap => {
+      setIsFavorite(snap.exists());
+    });
+    return () => unsubFav();
+  }, [id, user?.uid]);
+
+  const toggleFavorite = async () => {
+    if (!user?.uid || !id) return;
+    setSavingFavorite(true);
+    try {
+      if (isFavorite) {
+        await remove(ref(db, `users/${user.uid}/favorites/${id}`));
+      } else {
+        await set(ref(db, `users/${user.uid}/favorites/${id}`), {
+           title: property.title || 'Propiedad',
+           savedAt: Date.now()
+        });
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setSavingFavorite(false);
+    }
+  };
+
   if (loading) {
     return <div className="flex h-64 items-center justify-center"><Loader2 size={32} className="animate-spin text-muted-foreground" /></div>;
   }
@@ -92,8 +124,13 @@ export default function PropertyDetailPage() {
           <button className="inline-flex items-center justify-center rounded-md border border-input bg-background hover:bg-muted h-9 px-3 gap-2 text-sm font-medium transition-colors flex-1 sm:flex-none">
             <Share2 size={16} /> Compartir
           </button>
-          <button onClick={() => setIsFavorite(!isFavorite)} className={`inline-flex items-center justify-center rounded-md border border-input h-9 px-3 gap-2 text-sm font-medium transition-colors flex-1 sm:flex-none ${isFavorite ? 'bg-red-50 text-red-600 border-red-200 hover:bg-red-100 dark:bg-red-950/50 dark:border-red-900' : 'bg-background hover:bg-muted'}`}>
-            <Heart size={16} className={isFavorite ? 'fill-current' : ''} /> Guardar
+          <button 
+            onClick={toggleFavorite} 
+            disabled={savingFavorite || !user?.uid}
+            className={`inline-flex items-center justify-center rounded-md border h-9 px-3 gap-2 text-sm font-medium transition-colors flex-1 sm:flex-none disabled:opacity-50 ${isFavorite ? 'bg-red-50 text-red-600 border-red-200 hover:bg-red-100 dark:bg-red-950/50 dark:border-red-900' : 'bg-background hover:bg-muted border-input'}`}
+          >
+            <Heart size={16} className={isFavorite ? 'fill-current' : ''} /> 
+            {isFavorite ? 'Guardado' : 'Guardar'}
           </button>
         </div>
       </div>

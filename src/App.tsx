@@ -2,7 +2,7 @@ import { RouterProvider } from 'react-router-dom';
 import { router } from './app/router';
 import { useEffect, useState } from 'react';
 import { initAuthListener } from './store/authStore';
-import PropertyLandingPage from './features/website/pages/PropertyLandingPage';
+import SubdomainRouter from './features/website/pages/SubdomainRouter';
 
 function getSubdomain() {
    const host = window.location.hostname;
@@ -11,6 +11,13 @@ function getSubdomain() {
    if (host.includes('.nip.io')) {
       const parts = host.split('.');
       if (parts[0] !== '127') return parts[0];
+   }
+   // Ignorar URLs generadas autmáticamente por Vercel (que tienen 3 partes: proyecto.vercel.app)
+   // Si quisiéramos usar subdominios en vercel sería: slug.proyecto.vercel.app (4 partes)
+   if (host.endsWith('vercel.app')) {
+      const parts = host.split('.');
+      if (parts.length >= 4) return parts[0];
+      return null;
    }
    
    const parts = host.split('.');
@@ -31,7 +38,7 @@ export default function App() {
   }, []);
 
   if (subdomain) {
-    return <PropertyLandingPage subdomain={subdomain} />;
+    return <SubdomainRouter subdomain={subdomain} />;
   }
 
   return <RouterProvider router={router} />;

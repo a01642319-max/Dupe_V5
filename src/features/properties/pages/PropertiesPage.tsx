@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search, Plus, ArrowUpDown, Grid, List as ListIcon,
   MapPin, Eye, Pencil, Trash2, XCircle, Check, ChevronDown,
@@ -87,9 +87,12 @@ function DeleteModal({ open, name, onClose, onConfirm, loading }: {
 // ──────────────────────────────────────────────
 export default function PropertiesPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const isFavoritesView = searchParams.get('filter') === 'favorites';
   const { user } = useAuthStore();
 
   const [properties, setProperties] = useState<any[]>([]);
+  const [userFavorites, setUserFavorites] = useState<Record<string, any>>({});
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
@@ -117,17 +120,30 @@ export default function PropertiesPage() {
   useEffect(() => {
     if (!user?.uid) return;
     setLoading(true);
-    const unsub = onValue(ref(db, 'properties'), snap => {
+
+    // Get favorites
+    const favRef = ref(db, `users/${user.uid}/favorites`);
+    const unsubFav = onValue(favRef, snap => {
+      setUserFavorites(snap.val() || {});
+    });
+
+    const unsubProps = onValue(ref(db, 'properties'), snap => {
       const data = snap.val() || {};
       const myTeamId = user.agencyId || user.uid;
+      const favs = userFavorites; // Closure might be stale, but we depend on it in the next render cycle correctly when state updates
+      
       const docs = Object.entries(data)
         .map(([id, val]: any) => ({ id, ...val }))
-        .filter((p: any) => p.agencyId === myTeamId || p.ownerId === myTeamId)
         .sort((a: any, b: any) => (b.createdAt || 0) - (a.createdAt || 0));
+        
       setProperties(docs);
       setLoading(false);
     }, err => { console.warn(err); setLoading(false); });
-    return () => unsub();
+    
+    return () => {
+      unsubFav();
+      unsubProps();
+    };
   }, [user?.uid]);
 
   const handleDelete = async () => {
@@ -141,6 +157,16 @@ export default function PropertiesPage() {
 
   const processed = properties
     .filter(p => {
+      const myTeamId = user?.agencyId || user?.uid;
+      const isMine = p.agencyId === myTeamId || p.ownerId === myTeamId;
+      const isFav = !!userFavorites[p.id];
+
+      if (isFavoritesView) {
+        if (!isFav) return false;
+      } else {
+        if (!isMine) return false;
+      }
+
       if (filters.status) {
         const statusLabel = STATUS_MAP[p.status] || p.status;
         if (statusLabel !== filters.status) return false;
@@ -182,13 +208,19 @@ export default function PropertiesPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight">Mis propiedades</h2>
-          <p className="text-sm text-muted-foreground">Administra tu inventario y capta más clientes</p>
+          <h2 className="text-2xl font-bold tracking-tight">
+            {isFavoritesView ? 'Propiedades Favoritas' : 'Mis propiedades'}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {isFavoritesView ? 'Propiedades que has guardado para ver más tarde' : 'Administra tu inventario y capta más clientes'}
+          </p>
         </div>
-        <button onClick={() => navigate('/properties/new')}
-          className="inline-flex items-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-white h-10 px-5 rounded-lg text-sm font-bold shadow-md shadow-emerald-500/20 transition-colors">
-          <Plus size={16} /> Agregar
-        </button>
+        {!isFavoritesView && (
+          <button onClick={() => navigate('/properties/new')}
+            className="inline-flex items-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-white h-10 px-5 rounded-lg text-sm font-bold shadow-md shadow-emerald-500/20 transition-colors">
+            <Plus size={16} /> Agregar
+          </button>
+        )}
       </div>
 
       {/* Search/Filter toolbar */}
@@ -320,6 +352,11 @@ export default function PropertiesPage() {
               className="mt-4 text-sm text-emerald-500 hover:underline flex items-center gap-1">
               <XCircle size={14} /> Limpiar búsqueda y filtros
             </button>
+          ) : isFavoritesView ? (
+            <button onClick={() => navigate('/market')}
+              className="mt-5 inline-flex items-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-white px-5 py-2.5 rounded-lg text-sm font-bold transition-colors">
+              <Search size={15} /> Explorar Bolsa Inmobiliaria
+            </button>
           ) : (
             <button onClick={() => navigate('/properties/new')}
               className="mt-5 inline-flex items-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-white px-5 py-2.5 rounded-lg text-sm font-bold transition-colors">
@@ -363,14 +400,18 @@ export default function PropertiesPage() {
                     className="flex-1 flex items-center justify-center gap-1 h-8 rounded-lg text-xs font-medium hover:bg-primary/10 hover:text-primary border border-border transition-colors text-muted-foreground">
                     <Eye size={13} /> Ver
                   </button>
-                  <button onClick={() => navigate(`/properties/${property.id}/edit`)}
-                    className="flex-1 flex items-center justify-center gap-1 h-8 rounded-lg text-xs font-medium hover:bg-blue-500/10 hover:text-blue-500 border border-border transition-colors text-muted-foreground">
-                    <Pencil size={13} /> Editar
-                  </button>
-                  <button onClick={() => setDeleteTarget(property)}
-                    className="flex-1 flex items-center justify-center gap-1 h-8 rounded-lg text-xs font-medium hover:bg-destructive/10 hover:text-destructive border border-border transition-colors text-muted-foreground">
-                    <Trash2 size={13} /> Eliminar
-                  </button>
+                  {!isFavoritesView && (
+                    <>
+                      <button onClick={() => navigate(`/properties/${property.id}/edit`)}
+                        className="flex-1 flex items-center justify-center gap-1 h-8 rounded-lg text-xs font-medium hover:bg-blue-500/10 hover:text-blue-500 border border-border transition-colors text-muted-foreground">
+                        <Pencil size={13} /> Editar
+                      </button>
+                      <button onClick={() => setDeleteTarget(property)}
+                        className="flex-1 flex items-center justify-center gap-1 h-8 rounded-lg text-xs font-medium hover:bg-destructive/10 hover:text-destructive border border-border transition-colors text-muted-foreground">
+                        <Trash2 size={13} /> Eliminar
+                      </button>
+                    </>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -425,14 +466,18 @@ export default function PropertiesPage() {
                           className="p-2 rounded-md text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors">
                           <Eye size={15} />
                         </button>
-                        <button onClick={() => navigate(`/properties/${p.id}/edit`)}
-                          className="p-2 rounded-md text-muted-foreground hover:text-blue-500 hover:bg-blue-500/10 transition-colors">
-                          <Pencil size={15} />
-                        </button>
-                        <button onClick={() => setDeleteTarget(p)}
-                          className="p-2 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors">
-                          <Trash2 size={15} />
-                        </button>
+                        {!isFavoritesView && (
+                          <>
+                            <button onClick={() => navigate(`/properties/${p.id}/edit`)}
+                              className="p-2 rounded-md text-muted-foreground hover:text-blue-500 hover:bg-blue-500/10 transition-colors">
+                              <Pencil size={15} />
+                            </button>
+                            <button onClick={() => setDeleteTarget(p)}
+                              className="p-2 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors">
+                              <Trash2 size={15} />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>

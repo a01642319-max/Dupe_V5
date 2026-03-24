@@ -46,37 +46,36 @@ export const initAuthListener = () => {
         profileCompleted: false,
       };
 
-      // Ponemos isLoading en false inmediatamente con datos base
-      useAuthStore.setState({
-        user: baseUser,
-        isAuthenticated: true,
-        isLoading: false,
-      });
-
-      // Luego intentamos enriquecer con datos de Realtime Database (sin bloquear UI)
+      // Intentamos enriquecer con datos de Realtime Database antes de quitar isLoading
+      let finalUser = { ...baseUser };
+      
       try {
         const userSnap = await get(ref(rtDb, `users/${firebaseUser.uid}`));
         if (userSnap.exists()) {
           const userData = userSnap.val();
-          useAuthStore.setState({
-            user: {
-              ...baseUser,
-              email: userData.email || baseUser.email,
-              displayName: userData.displayName || baseUser.displayName,
-              photoURL: userData.photoURL || baseUser.photoURL,
-              provider: userData.provider || baseUser.provider,
-              role: userData.role || 'agent',
-              agencyId: userData.agencyId,
-              profileCompleted: userData.profileCompleted || false,
-              createdAt: userData.createdAt,
-              updatedAt: userData.updatedAt,
-            },
-          });
+          finalUser = {
+            ...baseUser,
+            email: userData.email || baseUser.email,
+            displayName: userData.displayName || baseUser.displayName,
+            photoURL: userData.photoURL || baseUser.photoURL,
+            provider: userData.provider || baseUser.provider,
+            role: userData.role || 'agent',
+            agencyId: userData.agencyId,
+            profileCompleted: userData.profileCompleted || false,
+            createdAt: userData.createdAt,
+            updatedAt: userData.updatedAt,
+          };
         }
       } catch (error) {
-        // Firestore falló (puede no estar habilitado), pero el usuario YA está en la app
-        console.warn('[Auth] No se pudo leer Firestore (¿está habilitado en Firebase Console?):', error);
+        console.warn('[Auth] No se pudo leer Realtime Database:', error);
       }
+
+      // Ahora sí, liberamos la UI con los datos completos y definitivos
+      useAuthStore.setState({
+        user: finalUser,
+        isAuthenticated: true,
+        isLoading: false,
+      });
     } else {
       useAuthStore.setState({ user: null, isAuthenticated: false, isLoading: false });
     }

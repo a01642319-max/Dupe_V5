@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Check, CheckCircle2, Loader2 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/Card';
 import { db } from '@/lib/firebase';
-import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { useAuthStore } from '@/store/authStore';
 
 const plans = [
@@ -58,18 +58,31 @@ export default function PlansPage() {
     
     setLoadingPlan(planName);
     try {
-      await setDoc(doc(db, 'users', user.uid), {
-        plan: planName,
-        billingCycle: isAnnual ? 'anual' : 'mensual',
-        updatedAt: serverTimestamp()
-      }, { merge: true });
-      
-      setCurrentPlan(planName);
-      showToast(`Plan actualizado a ${planName} ${isAnnual ? 'Anual' : 'Mensual'}.`);
+      const response = await fetch('/api/create-checkout-session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          planName,
+          isAnnual,
+          uid: user.uid,
+          email: user.email,
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Error al conectar con Stripe');
+      }
+
+      const data = await response.json();
+      if (data.url) {
+        window.location.href = data.url;
+      } else {
+        throw new Error('No se recibió la URL de Stripe');
+      }
     } catch (e: any) {
       console.error(e);
-      showToast('Error al actualizar tu plan. Intenta de nuevo.');
-    } finally {
+      showToast('Error al iniciar el pago: ' + e.message);
       setLoadingPlan(null);
     }
   };

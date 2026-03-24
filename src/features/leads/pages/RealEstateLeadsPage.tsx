@@ -33,6 +33,7 @@ interface Lead {
   ownerId: string;
   responsible: string;
   location: string;
+  type?: string;
   createdAt: any;
 }
 
