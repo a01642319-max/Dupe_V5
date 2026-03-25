@@ -1,33 +1,53 @@
-import { useState } from 'react';
-import { Search, Plus, Filter, ArrowUpDown, UserPlus, FileText, Phone, Mail } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Search, Plus, Filter, ArrowUpDown, UserPlus, FileText, Phone, Mail, Loader2 } from 'lucide-react';
+import { ref, onValue } from 'firebase/database';
+import { rtDb as db } from '@/lib/firebase';
+import { useAuthStore } from '@/store/authStore';
 
-
-const mockLeads = [
-  { id: '1', name: 'Alfonso Reyes', type: 'inmobiliario', status: 'new', property: 'Casa en Valle Alto', phone: '8112345678', agent: 'Roberto M.' },
-  { id: '2', name: 'Laura Gómez', type: 'hipotecario', status: 'contacted', property: 'N/A', phone: '8187654321', agent: 'Sofia K.' },
-  { id: '3', name: 'Miguel Ángel', type: 'inmobiliario', status: 'negotiation', property: 'Depto Centro', phone: '5511223344', agent: 'Roberto M.' },
-];
-
-const statusStyles = {
+const statusStyles: Record<string, string> = {
   'new': 'bg-blue-500/10 text-blue-500',
+  'Nuevo': 'bg-blue-500/10 text-blue-500',
   'contacted': 'bg-yellow-500/10 text-yellow-600',
+  'Contactado': 'bg-yellow-500/10 text-yellow-600',
   'negotiation': 'bg-purple-500/10 text-purple-500',
+  'Negociación': 'bg-purple-500/10 text-purple-500',
   'won': 'bg-green-500/10 text-green-500',
+  'Ganado': 'bg-green-500/10 text-green-500',
   'lost': 'bg-red-500/10 text-red-500',
-};
-
-const statusLabels = {
-  'new': 'Nuevo',
-  'contacted': 'Contactado',
-  'negotiation': 'Negociación',
-  'won': 'Ganado',
-  'lost': 'Perdido',
+  'Perdido': 'bg-red-500/10 text-red-500',
 };
 
 export default function LeadsPage() {
+  const { user } = useAuthStore();
   const [activeTab, setActiveTab] = useState<'inmobiliario' | 'hipotecario'>('inmobiliario');
+  const [leads, setLeads] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
 
-  const filteredLeads = mockLeads.filter(l => l.type === activeTab);
+  useEffect(() => {
+    if (!user?.uid) return;
+    const myTeamId = user.agencyId || user.uid;
+    const unsub = onValue(ref(db, 'leads'), snap => {
+      const data = snap.val() || {};
+      const teamLeads = Object.entries(data)
+        .map(([id, val]: any) => ({ id, ...val }))
+        .filter((l: any) => l.ownerId === myTeamId);
+      setLeads(teamLeads);
+      setLoading(false);
+    });
+    return () => unsub();
+  }, [user]);
+
+  const filteredLeads = leads.filter(l => {
+    const typeMatch = activeTab === 'inmobiliario'
+      ? l.type === 'real-estate' || l.type === 'inmobiliario'
+      : l.type === 'hipotecario' || l.type === 'mortgage';
+    const searchMatch = !search ||
+      (l.name || '').toLowerCase().includes(search.toLowerCase()) ||
+      (l.phone || '').includes(search) ||
+      (l.propertyInterest || '').toLowerCase().includes(search.toLowerCase());
+    return typeMatch && searchMatch;
+  });
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500 pb-10">
@@ -63,6 +83,8 @@ export default function LeadsPage() {
           <input
             type="text"
             placeholder="Buscar por nombre, teléfono o propiedad..."
+            value={search}
+            onChange={e => setSearch(e.target.value)}
             className="w-full flex h-10 rounded-md border border-input bg-background/50 px-3 py-2 pl-9 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:bg-background transition-colors"
           />
         </div>
@@ -86,52 +108,49 @@ export default function LeadsPage() {
             <thead className="text-xs text-muted-foreground uppercase bg-muted/50 border-b border-border">
               <tr>
                 <th className="px-6 py-4 font-medium">Prospecto</th>
-                <th className="px-6 py-4 font-medium hidden md:table-cell">Interés</th>
-                <th className="px-6 py-4 font-medium">Asignado a</th>
+                <th className="px-6 py-4 font-medium hidden md:table-cell">Propiedad de Interés</th>
                 <th className="px-6 py-4 font-medium">Estatus</th>
                 <th className="px-6 py-4 font-medium text-right">Acciones</th>
               </tr>
             </thead>
             <tbody>
-              {filteredLeads.map((lead) => (
+              {loading ? (
+                <tr>
+                  <td colSpan={4} className="px-6 py-12 text-center text-muted-foreground">
+                    <Loader2 className="w-6 h-6 animate-spin mx-auto" />
+                  </td>
+                </tr>
+              ) : filteredLeads.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="px-6 py-8 text-center text-muted-foreground">
+                    No hay interesados en esta categoría.
+                  </td>
+                </tr>
+              ) : filteredLeads.map((lead) => (
                 <tr key={lead.id} className="border-b border-border last:border-0 hover:bg-muted/50 transition-colors cursor-pointer">
                   <td className="px-6 py-4">
                     <div className="font-medium text-foreground">{lead.name}</div>
                     <div className="text-xs text-muted-foreground flex items-center gap-2 mt-1">
-                      <span className="flex items-center gap-1"><Phone size={10}/> {lead.phone}</span>
+                      {lead.phone && <span className="flex items-center gap-1"><Phone size={10}/> {lead.phone}</span>}
+                      {lead.email && <span className="flex items-center gap-1"><Mail size={10}/> {lead.email}</span>}
                     </div>
                   </td>
                   <td className="px-6 py-4 hidden md:table-cell text-muted-foreground">
-                    {lead.property}
+                    {lead.propertyInterest || lead.property || '—'}
                   </td>
                   <td className="px-6 py-4">
-                    <div className="flex items-center gap-2">
-                      <div className="w-6 h-6 rounded-full bg-primary/20 text-primary flex items-center justify-center text-xs font-bold shrink-0">
-                        {lead.agent.charAt(0)}
-                      </div>
-                      <span className="text-sm">{lead.agent}</span>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusStyles[lead.status as keyof typeof statusStyles]}`}>
-                      {statusLabels[lead.status as keyof typeof statusLabels]}
+                    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusStyles[lead.stage || lead.status] || 'bg-muted text-muted-foreground'}`}>
+                      {lead.stage || lead.status || 'Nuevo'}
                     </span>
                   </td>
                   <td className="px-6 py-4 text-right">
                     <div className="flex justify-end gap-1">
-                       <button className="p-2 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-md transition-colors"><Mail size={16} /></button>
-                       <button className="p-2 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-md transition-colors"><FileText size={16} /></button>
+                      {lead.email && <a href={`mailto:${lead.email}`} className="p-2 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-md transition-colors"><Mail size={16} /></a>}
+                      {lead.phone && <a href={`tel:${lead.phone}`} className="p-2 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-md transition-colors"><Phone size={16} /></a>}
                     </div>
                   </td>
                 </tr>
               ))}
-              {filteredLeads.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="px-6 py-8 text-center text-muted-foreground">
-                    No hay interesados en esta categoría.
-                  </td>
-                </tr>
-              )}
             </tbody>
           </table>
         </div>

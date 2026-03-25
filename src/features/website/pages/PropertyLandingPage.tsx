@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ref, get, push, serverTimestamp } from 'firebase/database';
+import { ref, get, push, serverTimestamp, query, orderByChild, equalTo } from 'firebase/database';
 import { rtDb as db } from '@/lib/firebase';
 import { MapPin, Building2, Droplets, BedDouble, Ruler, Phone, Loader2, Check } from 'lucide-react';
 
@@ -215,6 +215,36 @@ export default function PropertyLandingPage({ subdomain, propertyId }: { subdoma
                               stage: 'Nuevo',
                               createdAt: serverTimestamp()
                             });
+
+                            // Notificaciones
+                            if (targetUid) {
+                              const notifPayload = {
+                                title: 'Nuevo interesado',
+                                desc: `${leadForm.name} está interesado en ${property.title}`,
+                                icon: 'UserPlus',
+                                color: 'bg-green-500/10 text-green-500',
+                                unread: true,
+                                createdAt: serverTimestamp(),
+                                link: '/leads'
+                              };
+                              
+                              // Notificar al dueño de la agencia / dueño de la propiedad
+                              await push(ref(db, `notifications/${targetUid}`), notifPayload);
+                              
+                              // Notificar a los empleados de esa agencia
+                              const agentsQuery = query(ref(db, 'users'), orderByChild('agencyId'), equalTo(targetUid));
+                              const agentsSnap = await get(agentsQuery);
+                              if (agentsSnap.exists()) {
+                                const promises: any[] = [];
+                                agentsSnap.forEach((childSnap) => {
+                                  if (childSnap.key !== targetUid) { // Evitar notificar doble al dueño si por alguna razón tiene su agencyId igual a su propio uid
+                                    promises.push(push(ref(db, `notifications/${childSnap.key}`), notifPayload));
+                                  }
+                                });
+                                await Promise.all(promises);
+                              }
+                            }
+
                             setLeadStatus('success');
                             setLeadForm({ name: '', email: '', phone: '', message: '' });
                           } catch (err) {

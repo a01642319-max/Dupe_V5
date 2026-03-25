@@ -37,9 +37,9 @@ export default function DashboardPage() {
       setProperties(teamProps);
     });
 
-    const leadsUnsub = onValue(ref(db, 'contacts'), snap => {
+    const leadsUnsub = onValue(ref(db, 'leads'), snap => {
       const data = snap.val() || {};
-      const teamLeads = Object.values(data).filter((c: any) => c.agencyId === myTeamId || c.ownerId === myTeamId);
+      const teamLeads = Object.values(data).filter((c: any) => c.ownerId === myTeamId);
       setLeads(teamLeads);
     });
 
